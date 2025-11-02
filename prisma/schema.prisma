@@ -1,0 +1,834 @@
+// schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== 使用者與權限 ====================
+
+model User {
+  id                String          @id @default(cuid())
+  name              String
+  email             String          @unique
+  emailVerified     DateTime?
+  image             String?
+  password          String?
+  role              UserRole        @default(VIEWER)
+  tribeAffiliation  String?
+  bio               String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  
+  // Relations
+  articles          Article[]
+  products          Product[]
+  events            Event[]
+  media             Media[]
+  accounts          Account[]
+  sessions          Session[]
+  
+  @@map("users")
+}
+
+enum UserRole {
+  ADMIN
+  EDITOR
+  CRAFTSPERSON
+  VIEWER
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+// ==================== 工藝師 & 合作夥伴 ====================
+
+model Craftsperson {
+  id              String    @id @default(cuid())
+  name            String
+  tribe           String
+  biography       String
+  contact         String?
+  avatar          String?
+  workshopName    String?
+  workshopStory   String?
+  profitSharePercent Int    @default(15)
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  // Relations
+  products        Product[]
+  
+  @@map("craftspeople")
+}
+
+model Partner {
+  id              String    @id @default(cuid())
+  name            String
+  slug            String    @unique
+  logo            String?
+  heroImage       String?
+  description     String
+  story           String?
+  founderName     String?
+  founderBio      String?
+  founderImage    String?
+  tribe           String?
+  services        String[]
+  features        String[]
+  culturalMission String?
+  contactEmail    String?
+  contactPhone    String?
+  website         String?
+  socialLinks     Json?
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  // Relations
+  projects        Project[]
+  
+  @@map("partners")
+}
+
+// ==================== 專案管理 ====================
+
+model Project {
+  id              String    @id @default(cuid())
+  title           String
+  slug            String    @unique
+  subtitle        String?
+  description     String
+  heroImage       String?
+  partnerId       String
+  startDate       DateTime
+  endDate         DateTime?
+  status          ProjectStatus @default(ACTIVE)
+  tags            String[]
+  category        String
+  
+  // 專案內容
+  background      String?
+  goals           String[]
+  challenges      String[]
+  solutions       String[]
+  strategy        Json?
+  outcomes        Json?
+  testimonials    Json[]
+  impact          String?
+  
+  featured        Boolean   @default(false)
+  publishedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  // Relations
+  partner         Partner   @relation(fields: [partnerId], references: [id])
+  products        Product[]
+  
+  @@map("projects")
+}
+
+enum ProjectStatus {
+  PLANNING
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+// ==================== 商品管理 ====================
+
+model Product {
+  id                  String    @id @default(cuid())
+  title               String
+  slug                String    @unique
+  description         String
+  culturalStory       String?
+  price               Float
+  cost                Float?
+  compareAtPrice      Float?
+  stock               Int       @default(0)
+  sku                 String?   @unique
+  images              String[]
+  thumbnail           String?
+  
+  // 商品屬性
+  category            String
+  tags                String[]
+  materials           String[]
+  dimensions          Json?
+  variants            Json[]
+  
+  // 文化資訊
+  tribe               String?
+  pattern             String?
+  patternMeaning      String?
+  craftspersonId      String?
+  projectId           String?
+  
+  // 分潤設定
+  profitSharePercent  Int       @default(15)
+  donationPercent     Int       @default(0)
+  
+  // 授權管理
+  authorizationDoc    String?
+  authorizationStatus AuthStatus @default(PENDING)
+  authorizationNotes  String?
+  
+  // SEO
+  metaTitle           String?
+  metaDescription     String?
+  
+  // 狀態
+  isActive            Boolean   @default(true)
+  isFeatured          Boolean   @default(false)
+  publishedAt         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  authorId            String
+  
+  // Relations
+  author              User          @relation(fields: [authorId], references: [id])
+  craftsperson        Craftsperson? @relation(fields: [craftspersonId], references: [id])
+  project             Project?      @relation(fields: [projectId], references: [id])
+  orderItems          OrderItem[]
+  reviews             ProductReview[]
+  
+  @@map("products")
+}
+
+enum AuthStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model ProductReview {
+  id          String   @id @default(cuid())
+  productId   String
+  customerName String
+  rating      Int
+  comment     String?
+  images      String[]
+  isVerified  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  
+  @@map("product_reviews")
+}
+
+// ==================== 訂單管理 ====================
+
+model Order {
+  id                String      @id @default(cuid())
+  orderNumber       String      @unique
+  customerName      String
+  customerEmail     String
+  customerPhone     String
+  shippingAddress   Json
+  billingAddress    Json?
+  
+  subtotal          Float
+  shippingFee       Float       @default(0)
+  discount          Float       @default(0)
+  total             Float
+
+  // 訂單狀態
+  status            OrderStatus @default(PENDING)
+  paymentStatus     PaymentStatus @default(PENDING)
+  paymentMethod     String
+  paymentId         String?
+  
+  // 物流資訊
+  shippingMethod    String?
+  trackingNumber    String?
+  shippedAt         DateTime?
+  deliveredAt       DateTime?
+  
+  // 發票資訊
+  invoiceNumber     String?
+  invoiceIssued     Boolean     @default(false)
+  
+  // 備註
+  customerNotes     String?
+  internalNotes     String?
+  
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  
+  // Relations
+  items             OrderItem[]
+  
+  @@map("orders")
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+model OrderItem {
+  id          String  @id @default(cuid())
+  orderId     String
+  productId   String
+  
+  title       String
+  sku         String?
+  price       Float
+  quantity    Int
+  variant     Json?
+  
+  // 分潤計算
+  profitShareAmount Float?
+  donationAmount    Float?
+  
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product     Product @relation(fields: [productId], references: [id])
+  
+  @@map("order_items")
+}
+
+// ==================== 內容管理 ====================
+
+model Article {
+  id              String    @id @default(cuid())
+  title           String
+  slug            String    @unique
+  excerpt         String?
+  content         String
+  featuredImage   String?
+  category        String
+  tags            String[]
+  
+  // SEO
+  metaTitle       String?
+  metaDescription String?
+  
+  // 作者與狀態
+  authorId        String
+  status          ContentStatus @default(DRAFT)
+  publishedAt     DateTime?
+  
+  // 閱讀資訊
+  readingTime     Int?
+  views           Int       @default(0)
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  // Relations
+  author          User      @relation(fields: [authorId], references: [id])
+  
+  @@map("articles")
+}
+
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model Documentary {
+  id              String    @id @default(cuid())
+  title           String
+  slug            String    @unique
+  description     String
+  excerpt         String?
+  
+  // 影片資訊
+  youtubeId       String?
+  vimeoId         String?
+  duration        Int?
+  thumbnail       String?
+  
+  // 字幕與逐字稿
+  subtitlesUrl    String?
+  transcript      String?
+  
+  // 拍攝資訊
+  filmedLocation  String?
+  filmedDate      DateTime?
+  tribe           String?
+  interviewees    Json[]
+  
+  // 分類與標籤
+  category        String?
+  tags            String[]
+  
+  // 學術引用
+  citationInfo    Json?
+  contactForQuote String?
+  
+  // SEO
+  metaTitle       String?
+  metaDescription String?
+  
+  // 狀態
+  status          ContentStatus @default(DRAFT)
+  publishedAt     DateTime?
+  views           Int       @default(0)
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@map("documentaries")
+}
+
+model Interview {
+  id              String    @id @default(cuid())
+  title           String
+  slug            String    @unique
+  
+  // 訪談資訊
+  interviewee     String
+  intervieweeRole String?
+  tribe           String?
+  interviewDate   DateTime
+  location        String?
+  
+  // 內容
+  transcript      String
+  summary         String?
+  keyTopics       String[]
+  
+  // 媒體檔案
+  audioUrl        String?
+  videoUrl        String?
+  images          String[]
+  
+  // 授權與引用
+  publicAccess    Boolean   @default(true)
+  citationInfo    Json?
+  
+  // 分類
+  category        String?
+  tags            String[]
+  
+  status          ContentStatus @default(DRAFT)
+  publishedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@map("interviews")
+}
+
+// ==================== 文化資料庫 ====================
+
+model CulturalRecord {
+  id              String    @id @default(cuid())
+  type            RecordType
+  title           String
+  slug            String    @unique
+  
+  // 基本資訊
+  description     String
+  tribe           String
+  region          String?
+  
+  // 圖騰資料 (type = PATTERN)
+  patternName     String?
+  patternMeaning  String?
+  patternUsage    String?
+  patternImages   String[]
+  
+  // 技法資料 (type = TECHNIQUE)
+  techniqueName   String?
+  techniqueSteps  Json[]
+  toolsRequired   String[]
+  
+  // 訪談資料 (type = INTERVIEW)
+  interviewId     String?
+  
+  // 年表資料 (type = TIMELINE)
+  eventDate       DateTime?
+  eventType       String?
+  
+  // 媒體資源
+  images          String[]
+  videos          String[]
+  documents       String[]
+  
+  // 授權資訊
+  authorizationStatus AuthStatus @default(PENDING)
+  authorizationDoc    String?
+  copyright           String?
+  
+  // 引用資訊
+  source          String?
+  collector       String?
+  collectionDate  DateTime?
+  citationInfo    Json?
+  
+  // 可見性
+  isPublic        Boolean   @default(true)
+  accessLevel     AccessLevel @default(PUBLIC)
+  
+  // 分類與搜尋
+  tags            String[]
+  keywords        String[]
+  
+  status          ContentStatus @default(DRAFT)
+  publishedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@map("cultural_records")
+}
+
+enum RecordType {
+  PATTERN
+  TECHNIQUE
+  INTERVIEW
+  TIMELINE
+  OTHER
+}
+
+enum AccessLevel {
+  PUBLIC
+  RESTRICTED
+  ACADEMIC
+  PRIVATE
+}
+
+// ==================== 活動管理 ====================
+
+model Event {
+  id              String    @id @default(cuid())
+  title           String
+  slug            String    @unique
+  description     String
+  excerpt         String?
+  
+  // 活動資訊
+  startDate       DateTime
+  endDate         DateTime
+  location        String
+  address         String?
+  venueDetails    Json?
+  
+  // 報名資訊
+  capacity        Int?
+  registrationFee Float?    @default(0)
+  registrationUrl String?
+  requiresTicket  Boolean   @default(false)
+  
+  // 活動類型
+  eventType       String
+  category        String?
+  tags            String[]
+  
+  // 媒體
+  featuredImage   String?
+  images          String[]
+  
+  // 志工招募
+  needVolunteers  Boolean   @default(false)
+  volunteerCount  Int?
+  volunteerDescription String?
+  
+  // 活動回顧
+  summary         String?
+  feedbackUrl     String?
+  
+  // SEO
+  metaTitle       String?
+  metaDescription String?
+  
+  status          EventStatus @default(UPCOMING)
+  publishedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  organizerId     String
+  
+  // Relations
+  organizer       User      @relation(fields: [organizerId], references: [id])
+  registrations   EventRegistration[]
+  
+  @@map("events")
+}
+
+enum EventStatus {
+  DRAFT
+  UPCOMING
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+model EventRegistration {
+  id              String    @id @default(cuid())
+  eventId         String
+  
+  // 報名者資訊
+  name            String
+  email           String
+  phone           String
+  organization    String?
+  
+  // 票券資訊
+  ticketType      String?
+  ticketQuantity  Int       @default(1)
+  ticketCode      String?   @unique
+  
+  // 付款資訊
+  paymentStatus   PaymentStatus @default(PENDING)
+  paymentMethod   String?
+  paymentId       String?
+  amountPaid      Float?
+  
+  // 簽到資訊
+  checkedIn       Boolean   @default(false)
+  checkedInAt     DateTime?
+  
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  // Relations
+  event           Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  
+  @@map("event_registrations")
+}
+
+// ==================== 募款管理 ====================
+
+model Donation {
+  id              String    @id @default(cuid())
+  
+  // 捐款者資訊
+  donorName       String
+  email           String
+  phone           String?
+  isAnonymous     Boolean   @default(false)
+  
+  // 捐款資訊
+  amount          Float
+  currency        String    @default("TWD")
+  campaign        String?
+  message         String?
+  
+  // 付款資訊
+  method          String
+  paymentId       String?
+  paymentStatus   PaymentStatus @default(PENDING)
+  
+  // 收據資訊
+  receiptNumber   String?   @unique
+  receiptIssued   Boolean   @default(false)
+  receiptUrl      String?
+  receiptSentAt   DateTime?
+  
+  // 稅務資訊
+  taxId           String?
+  taxIdType       String?
+  needReceipt     Boolean   @default(false)
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@map("donations")
+}
+
+model DonationCampaign {
+  id              String    @id @default(cuid())
+  title           String
+  slug            String    @unique
+  description     String
+  
+  // 募款目標
+  goalAmount      Float
+  currentAmount   Float     @default(0)
+  
+  // 時間
+  startDate       DateTime
+  endDate         DateTime?
+  
+  // 用途說明
+  usageDescription String
+  impactStatement  String?
+  
+  // 回饋機制
+  updateFrequency String?
+  lastUpdatedAt   DateTime?
+  
+  // 媒體
+  featuredImage   String?
+  images          String[]
+  
+  status          CampaignStatus @default(ACTIVE)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@map("donation_campaigns")
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  PAUSED
+}
+
+model DonationReport {
+  id              String    @id @default(cuid())
+  reportMonth     String
+  
+  // 財務資訊
+  totalDonations  Float
+  totalExpenses   Float
+  balance         Float
+  
+  // 用途分類
+  expenseBreakdown Json
+  
+  // 報告內容
+  summary         String
+  achievements    String[]
+  upcomingPlans   String[]
+  
+  // 附件
+  pdfUrl          String?
+  images          String[]
+  
+  publishedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@map("donation_reports")
+}
+
+// ==================== 媒體管理 ====================
+
+model Media {
+  id              String    @id @default(cuid())
+  url             String
+  filename        String
+  originalName    String
+  
+  // 檔案資訊
+  type            MediaType
+  mimeType        String
+  size            Int
+  width           Int?
+  height          Int?
+  duration        Int?
+  
+  // 替代文字與描述
+  altText         String?
+  caption         String?
+  description     String?
+  
+  // 上傳者與授權
+  uploaderId      String
+  copyright       String?
+  license         String?
+  
+  // 組織
+  folder          String?
+  tags            String[]
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  // Relations
+  uploader        User      @relation(fields: [uploaderId], references: [id])
+  
+  @@map("media")
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+  DOCUMENT
+  AUDIO
+  OTHER
+}
+
+// ==================== 網站設定 ====================
+
+model SiteSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String
+  description String?
+  category    String?
+  
+  updatedAt   DateTime @updatedAt
+  
+  @@map("site_settings")
+}
+
+// ==================== Newsletter ====================
+
+model Newsletter {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  name        String?
+  source      String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  
+  @@map("newsletter_subscribers")
+}
+
+// ==================== Analytics ====================
+
+model PageView {
+  id          String   @id @default(cuid())
+  path        String
+  referrer    String?
+  userAgent   String?
+  country     String?
+  createdAt   DateTime @default(now())
+  
+  @@index([path])
+  @@index([createdAt])
+  @@map("page_views")
+}
+
